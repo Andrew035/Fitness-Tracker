@@ -1,3 +1,4 @@
+import uuid
 from typing import List
 
 import jwt
@@ -197,3 +198,34 @@ def get_sessions(
     )
 
     return sessions
+
+
+@app.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_session(
+    session_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: Profile = Depends(get_current_user),
+):
+    # Find the exact session and prove this user owns it
+    session_to_delete = (
+        db.query(WorkoutSession)
+        .filter(
+            WorkoutSession.id == session_id,
+            WorkoutSession.profile_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not session_to_delete:
+        raise HTTPException(
+            status_code=404, detail="Session not found or unauthorizated"
+        )
+
+    # Delete the attached exercise logs first
+    db.query(ExerciseLog).filter(ExerciseLog.session_id == session_id).delete()
+
+    # Delete the main session and commit the changes
+    db.delete(session_to_delete)
+    db.commit()
+
+    return
